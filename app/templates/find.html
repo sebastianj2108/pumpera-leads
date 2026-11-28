@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Find Leads{% endblock %}
+{% block heading %}Find Leads{% endblock %}
+{% block content %}
+<div class="grid" style="grid-template-columns:minmax(0,1.4fr) minmax(300px,1fr);align-items:start">
+  <form id="find-form" class="card" method="post" data-estimate="{{ url_for('leads.find_estimate') }}">
+    {{ m.csrf() }}
+    <div class="hd"><h2>New search</h2><small>Google Places API (New)</small></div>
+    <div class="bd stack">
+      {% if errors %}<div class="flash error">{% for e in errors %}<div>{{ e }}</div>{% endfor %}</div>{% endif %}
+      <fieldset class="stack sm" style="border:0;padding:0;margin:0">
+        <legend><h3>Starting location</h3></legend>
+        {% set mode = form.get('origin_mode', 'home') %}
+        <div class="row">
+          <label class="row"><input type="radio" name="origin_mode" value="home" {{ 'checked' if mode == 'home' }}> Home base ({{ home.label }})</label>
+          <label class="row"><input type="radio" name="origin_mode" value="address" {{ 'checked' if mode == 'address' }}> Address / ZIP / city</label>
+          <label class="row"><input type="radio" name="origin_mode" value="coords" {{ 'checked' if mode == 'coords' }}> Coordinates</label>
+        </div>
+        <div class="grid g3" data-mode="address" hidden>
+          <div class="field"><label for="address">Address or ZIP</label><input id="address" name="address" value="{{ form.get('address','') }}" placeholder="e.g. 33326"></div>
+          <div class="field"><label for="city">City</label><input id="city" name="city" value="{{ form.get('city','') }}" placeholder="Weston"></div>
+          <div class="field"><label for="state">State</label><input id="state" name="state" value="{{ form.get('state','FL') }}"></div>
+        </div>
+        <div class="grid g2" data-mode="coords" hidden>
+          <div class="field"><label for="lat">Latitude</label><input id="lat" name="lat" value="{{ form.get('lat', home.lat) }}"></div>
+          <div class="field"><label for="lng">Longitude</label><input id="lng" name="lng" value="{{ form.get('lng', home.lng) }}"></div>
+        </div>
+        <div class="field"><label for="radius">Radius</label>
+          <select id="radius" name="radius_miles">{% for r in radii %}<option value="{{ r }}" {{ 'selected' if (form.get('radius_miles') or '10')|string == r|string }}>{{ r }} miles</option>{% endfor %}</select>
+          <small>Straight-line radius (approximate). Results are filtered to this circle.</small></div>
+      </fieldset>
+
+      <fieldset class="stack sm" style="border:0;padding:0;margin:0">
+        <legend><h3>Business categories</h3></legend>
+        <div class="grid g3" style="gap:6px 12px">
+          {% for key, (label, _q) in categories.items() %}
+            <label class="row" style="font-weight:400"><input type="checkbox" name="categories" value="{{ key }}" {{ 'checked' if key in form.get('categories', []) }}> {{ label }}</label>
+          {% endfor %}
+        </div>
+        <div class="grid g2">
+          <div class="field"><label for="custom">Other categories</label><input id="custom" name="custom_categories" value="{{ form.get('custom_categories','') }}" placeholder="e.g. fence installation, tile"><small>Comma-separated</small></div>
+          <div class="field"><label for="kw">Custom keywords</label><input id="kw" name="keywords" value="{{ form.get('keywords','') }}" placeholder="e.g. mobile mechanic"><small>Each keyword is a separate query</small></div>
+        </div>
+      </fieldset>
+
+      <fieldset class="stack sm" style="border:0;padding:0;margin:0">
+        <legend><h3>Qualification filters</h3></legend>
+        <div class="grid g3">
+          <div class="field"><label for="minr">Min. Google rating</label><input id="minr" name="min_rating" type="number" step="0.1" min="0" max="5" value="{{ form.get('min_rating','') }}"></div>
+          <div class="field"><label for="minv">Min. reviews</label><input id="minv" name="min_reviews" type="number" min="0" value="{{ form.get('min_reviews','') }}"></div>
+          <div class="field"><label for="maxres">Max. results</label><input id="maxres" name="max_results" type="number" min="1" max="{{ limits.max_results_per_search }}" value="{{ form.get('max_results', limits.max_results_per_search) }}"><small>Cap: {{ limits.max_results_per_search }} (API Usage)</small></div>
+          <div class="field"><label for="wf">Website on listing</label><select id="wf" name="website_filter">
+            <option value="any">Any</option><option value="none" {{ 'selected' if form.get('website_filter') == 'none' }}>No website listed</option><option value="has" {{ 'selected' if form.get('website_filter') == 'has' }}>Has website listed</option></select></div>
+          <div class="field"><label for="sf">Operating status</label><select id="sf" name="status_filter">
+            <option value="operational">Operational only</option><option value="any" {{ 'selected' if form.get('status_filter') == 'any' }}>Any status</option></select></div>
+        </div>
+      </fieldset>
+      <div class="row" style="justify-content:space-between">
+        <small id="estimate" class="muted" aria-live="polite"></small>
+        <button class="btn primary" {{ 'disabled' if not integrations.google_places }}>Run search</button>
+      </div>
+    </div>
+  </form>
+
+  <div class="stack">
+    <div class="notice tiny">
+      <strong>How searches work.</strong> Each category/keyword is one Text Search query (up to 60 results, 20 per billed request). Results
+      come from Google Places and <strong>never represent every business in an area</strong>. Website checks are free; full audits run only for the
+      top {{ limits.max_audits_per_batch }} businesses with a listed website per search (staged enrichment).
+      Estimated cost per request: ${{ '%.3f'|format(costs.places_text_search_enterprise) }}.
+    </div>
+    <div class="card">
+      <div class="hd"><h2>Recent searches</h2></div>
+      <div class="bd flush">
+        {% if jobs %}<table class="t"><thead><tr><th>#</th><th>Search</th><th>Status</th><th class="num">Kept</th><th class="num">Cost</th></tr></thead><tbody>
+        {% for j in jobs %}{% set p = jloads(j.params, {}) %}
+          <tr><td><a href="{{ url_for('leads.search_job', job_id=j.id) }}">{{ j.id }}</a></td>
+            <td title="{{ (p.categories + p.custom_categories + p.keywords)|join(', ') }}">{{ ((p.categories|map('replace','_',' ')|list) + p.custom_categories + p.keywords)|join(', ')|truncate(34) }}<br><small>{{ p.radius_miles }} mi · {{ j.origin_label or '…' }}</small></td>
+            <td><span class="pill {{ {'done':'green','failed':'red','stopped':'amber','running':'blue'}.get(j.status,'') }}">{{ j.status }}</span></td>
+            <td class="num">{{ j.results_kept }}</td><td class="num">${{ '%.2f'|format(j.est_cost) }}</td></tr>
+        {% endfor %}</tbody></table>{% else %}<div class="empty">No searches yet.</div>{% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

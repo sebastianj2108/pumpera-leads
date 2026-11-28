@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}All Leads{% endblock %}
+{% block heading %}All Leads <small class="muted" style="font-weight:400">{{ total }} {{ 'lead' if total == 1 else 'leads' }}</small>{% endblock %}
+{% block actions %}
+  <a class="btn" href="{{ qs('leads.export', fmt='csv', page=None) }}">Export CSV</a>
+  <a class="btn" href="{{ qs('leads.export', fmt='xlsx', page=None) }}">Export Excel</a>
+  <a class="btn primary" href="{{ url_for('leads.find') }}">Find leads</a>
+{% endblock %}
+{% block content %}
+{% macro th(key, label, col, num=False) -%}
+  {%- set on = (args.get('sort') or 'score') == key -%}
+  {%- set nd = 'asc' if on and args.get('dir') != 'asc' else 'desc' -%}
+  <th data-col="{{ col }}" class="{{ 'num' if num }}"><a class="{{ 'on' if on }}" href="{{ qs(sort=key, dir=nd, page=None) }}">{{ label }}{% if on %} {{ '↑' if args.get('dir') == 'asc' else '↓' }}{% endif %}</a></th>
+{%- endmacro %}
+
+<form class="filters" method="get" action="{{ url_for('leads.all_leads') }}">
+  <div class="field" style="min-width:200px"><label for="q" class="tiny">Search</label><input id="q" name="q" value="{{ args.get('q','') }}" placeholder="Name, phone, email, website"></div>
+  <div class="field"><label class="tiny" for="f-cat">Industry</label><select id="f-cat" name="category"><option value="">All</option>{% for c in used_cats %}<option value="{{ c }}" {{ 'selected' if args.get('category') == c }}>{{ category_label(c) }}</option>{% endfor %}</select></div>
+  <div class="field"><label class="tiny" for="f-city">City</label><input id="f-city" name="city" list="cities" value="{{ args.get('city','') }}"><datalist id="cities">{% for c in cities %}<option value="{{ c }}">{% endfor %}</datalist></div>
+  <div class="field"><label class="tiny" for="f-ws">Website</label><select id="f-ws" name="website_status"><option value="">Any</option>{% for k, v in WEBSITE_STATUS_LABELS.items() %}<option value="{{ k }}" {{ 'selected' if args.get('website_status') == k }}>{{ v }}</option>{% endfor %}</select></div>
+  <div class="field"><label class="tiny" for="f-p">Priority</label><select id="f-p" name="priority"><option value="">Any</option>{% for p in 'ABCD' %}<option {{ 'selected' if args.get('priority') == p }}>{{ p }}</option>{% endfor %}</select></div>
+  <div class="field"><label class="tiny" for="f-st">Stage</label><select id="f-st" name="stage"><option value="">Any</option>{% for k, v in stages %}<option value="{{ k }}" {{ 'selected' if args.get('stage') == k }}>{{ v }}</option>{% endfor %}</select></div>
+  <div class="field"><label class="tiny" for="f-as">Assigned</label><select id="f-as" name="assigned"><option value="">Anyone</option><option value="me" {{ 'selected' if args.get('assigned') == 'me' }}>Me</option><option value="none" {{ 'selected' if args.get('assigned') == 'none' }}>Unassigned</option>{% for u in users %}<option value="{{ u.id }}" {{ 'selected' if args.get('assigned') == u.id|string }}>{{ u.name }}</option>{% endfor %}</select></div>
+  <div class="field" style="min-width:80px"><label class="tiny" for="f-ms">Min score</label><input id="f-ms" name="min_score" type="number" min="0" max="100" value="{{ args.get('min_score','') }}" style="width:80px"></div>
+  <div class="field" style="min-width:80px"><label class="tiny" for="f-md">Max mi</label><input id="f-md" name="max_distance" type="number" min="0" step="0.5" value="{{ args.get('max_distance','') }}" style="width:80px"></div>
+  <div class="field" style="min-width:80px"><label class="tiny" for="f-mr">Min rating</label><input id="f-mr" name="min_rating" type="number" min="0" max="5" step="0.1" value="{{ args.get('min_rating','') }}" style="width:80px"></div>
+  <label class="row tiny"><input type="checkbox" name="has_phone" value="1" {{ 'checked' if args.get('has_phone') }}> Has phone</label>
+  <label class="row tiny"><input type="checkbox" name="uncontacted" value="1" {{ 'checked' if args.get('uncontacted') }}> Uncontacted</label>
+  <label class="row tiny"><input type="checkbox" name="favorite" value="1" {{ 'checked' if args.get('favorite') }}> Favorites</label>
+  <label class="row tiny"><input type="checkbox" name="archived" value="1" {{ 'checked' if args.get('archived') }}> Archived</label>
+  {% if args.get('sort') %}<input type="hidden" name="sort" value="{{ args.get('sort') }}"><input type="hidden" name="dir" value="{{ args.get('dir','desc') }}">{% endif %}
+  {% if args.get('search_job') %}<input type="hidden" name="search_job" value="{{ args.get('search_job') }}">{% endif %}
+  <button class="btn primary">Apply</button>
+  <a class="btn ghost" href="{{ url_for('leads.all_leads') }}">Reset</a>
+</form>
+
+<div class="toolbar">
+  <div class="row">
+    {% for p in presets %}
+      <a class="pill blue" href="{{ url_for('leads.all_leads') }}?{{ p.query }}">{{ p.name }}</a>
+    {% endfor %}
+    <form method="post" action="{{ url_for('leads.save_filter') }}" class="row">{{ m.csrf() }}
+      <input type="hidden" name="query" value="{{ query_string }}">
+      <input name="name" placeholder="Save these filters as…" style="height:28px;min-height:28px;width:190px" aria-label="Preset name" required>
+      <button class="btn sm">Save preset</button>
+    </form>
+    {% if presets %}<form method="post" action="{{ url_for('leads.save_filter') }}" class="row">{{ m.csrf() }}
+      <select name="delete" aria-label="Delete preset" style="height:28px;min-height:28px"><option value="">Delete preset…</option>{% for p in presets %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select>
+      <button class="btn sm ghost">Delete</button></form>{% endif %}
+  </div>
+  <details class="cols"><summary class="btn sm">Columns</summary><div class="menu">
+    {% for col, label in [('category','Industry'),('city','City'),('distance','Distance'),('rating','Rating'),('reviews','Reviews'),('website','Website status'),('wscore','Website score'),('phone','Phone'),('email','Email'),('assigned','Assigned'),('stage','Stage'),('follow_up','Next follow-up'),('last_contact','Last contact'),('value','Potential value')] %}
+      <label class="row" style="font-weight:400"><input type="checkbox" data-colToggle="{{ col }}"> {{ label }}</label>
+    {% endfor %}
+  </div></details>
+</div>
+
+<form id="bulk-form" method="post" action="{{ url_for('leads.bulk') }}" class="bulkbar" >
+  {{ m.csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}">
+  <strong><span id="bulk-count">0</span> selected</strong>
+  <select name="action" aria-label="Bulk action">
+    <option value="assign">Assign to…</option><option value="stage">Set stage…</option><option value="audit">Run website audits</option>
+    <option value="favorite">Mark favorite</option><option value="unfavorite">Remove favorite</option>
+    <option value="archive">Archive</option><option value="unarchive">Restore from archive</option>
+    <option value="merge">Merge duplicates (select 2)</option><option value="export_csv">Export selected (CSV)</option><option value="export_xlsx">Export selected (Excel)</option>
+  </select>
+  <select name="user_id" aria-label="Rep"><option value="">— rep (for assign) —</option>{% for u in users %}<option value="{{ u.id }}">{{ u.name }}</option>{% endfor %}<option value="">Unassign</option></select>
+  <select name="stage" aria-label="Stage"><option value="">— stage —</option>{% for k, v in stages if k != 'do_not_contact' %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+  <button class="btn primary sm">Apply</button>
+</form>
+
+{% if rows %}
+<div class="table-wrap">
+<table class="t" id="lead-table">
+  <thead><tr>
+    <th><input type="checkbox" id="select-all" aria-label="Select all on page"></th>
+    <th></th>
+    {{ th('name', 'Business', 'name') }}{{ th('category', 'Industry', 'category') }}{{ th('city', 'City', 'city') }}
+    {{ th('distance', '≈ Mi', 'distance', True) }}{{ th('rating', 'Rating', 'rating', True) }}{{ th('reviews', 'Reviews', 'reviews', True) }}
+    {{ th('website_status', 'Website', 'website') }}{{ th('website_score', 'Site', 'wscore', True) }}{{ th('score', 'Opportunity', 'score', True) }}
+    {{ th('phone', 'Phone', 'phone') }}{{ th('email', 'Email', 'email') }}{{ th('assigned', 'Rep', 'assigned') }}{{ th('stage', 'Stage', 'stage') }}
+    {{ th('follow_up', 'Follow-up', 'follow_up') }}{{ th('last_contact', 'Last contact', 'last_contact') }}{{ th('value', 'Potential value', 'value', True) }}
+  </tr></thead>
+  <tbody>
+  {% for l in rows %}
+    <tr>
+      <td><input type="checkbox" name="ids" value="{{ l.id }}" aria-label="Select {{ l.name or l.id }}"></td>
+      <td><span class="fav {{ 'on' if l.is_favorite }}" title="{{ 'Favorite' if l.is_favorite }}">★</span></td>
+      <td class="name" data-col="name"><a href="{{ url_for('leads.profile', biz_id=l.id) }}">{{ l.name or 'Name unavailable (refresh)' }}</a></td>
+      <td data-col="category">{{ category_label(l.category) }}</td>
+      <td data-col="city">{{ l.city or '—' }}</td>
+      <td data-col="distance" class="num">{{ l.distance_miles if l.distance_miles is not none else '—' }}</td>
+      <td data-col="rating" class="num">{{ l.rating or '—' }}</td>
+      <td data-col="reviews" class="num">{{ l.reviews or '—' }}</td>
+      <td data-col="website">{{ m.website_pill(l.website_status, l.website_confidence) }}</td>
+      <td data-col="wscore" class="num">{{ l.website_score if l.website_score is not none else '—' }}</td>
+      <td data-col="score" class="num"><span class="row" style="justify-content:flex-end;gap:6px">{{ m.prio(l.priority) }}<span class="score">{{ l.opportunity_score if l.opportunity_score is not none else '—' }}</span></span></td>
+      <td data-col="phone">{{ l.phone or '—' }}</td>
+      <td data-col="email">{{ l.email or '—' }}</td>
+      <td data-col="assigned">{{ l.assigned_name or '—' }}</td>
+      <td data-col="stage">{{ m.stage_pill(l.stage) }}</td>
+      <td data-col="follow_up">{{ l.next_follow_up|d }}</td>
+      <td data-col="last_contact">{{ l.last_contact_at|d }}</td>
+      <td data-col="value" class="num">{{ (l.deal_value + 12 * (l.monthly_value or 0))|money if l.deal_value else (default_value|money) }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<div class="pager">
+  <small class="muted">Page {{ page }} of {{ pages }}</small>
+  {% if page > 1 %}<a class="btn sm" href="{{ qs(page=page-1) }}">← Prev</a>{% endif %}
+  {% if page < pages %}<a class="btn sm" href="{{ qs(page=page+1) }}">Next →</a>{% endif %}
+</div>
+<p class="tiny muted" style="margin-top:8px">Potential value = first-year value of the selected package (default: Managed Website). Distances are straight-line and approximate. Business names, phones, cities and ratings © Google; they are cached for a limited period (Settings → Data retention).</p>
+{% else %}
+<div class="card"><div class="empty"><h3>No leads match</h3><p>Adjust the filters, or <a href="{{ url_for('leads.find') }}">run a search</a>.</p></div></div>
+{% endif %}
+{% endblock %}

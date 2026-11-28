@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Today's Sales{% endblock %}
+{% block heading %}Today's Sales{% endblock %}
+{% block actions %}<a class="btn primary" href="{{ url_for('sales.next_lead') }}">Start: next lead →</a>{% endblock %}
+{% macro mini(rows, empty) %}
+  {% if rows %}<table class="t"><tbody>{% for l in rows %}
+    <tr><td>{{ m.prio(l.priority) }}</td><td class="name"><a href="{{ url_for('leads.profile', biz_id=l.id) }}">{{ l.name or 'Lead #' ~ l.id }}</a><br><small>{{ category_label(l.category) }}{% if l.city %} · {{ l.city }}{% endif %}</small></td>
+      <td>{{ m.website_pill(l.website_status, l.website_confidence) }}</td><td>{{ l.phone or '—' }}</td><td class="num score">{{ l.opportunity_score if l.opportunity_score is not none else '—' }}</td></tr>
+  {% endfor %}</tbody></table>{% else %}<div class="empty">{{ empty }}</div>{% endif %}
+{% endmacro %}
+{% block content %}
+<div class="stack">
+  <div class="kpis">
+    <div class="kpi"><div class="l">Businesses contacted today</div><div class="v">{{ stats.touched }} <small class="muted" style="font-size:13px">/ {{ stats.goal }} goal</small></div>
+      <div class="meter"><span style="width:{{ [100, (stats.touched / stats.goal * 100) if stats.goal else 0]|min }}%"></span></div></div>
+    <div class="kpi"><div class="l">Calls made</div><div class="v">{{ stats.calls }}</div></div>
+    <div class="kpi"><div class="l">Emails sent (manually)</div><div class="v">{{ stats.emails }}</div></div>
+    <div class="kpi"><div class="l">Meaningful conversations</div><div class="v">{{ stats.conversations }}</div></div>
+    <div class="kpi"><div class="l">Meetings booked</div><div class="v">{{ stats.meetings }}</div></div>
+    <div class="kpi"><div class="l">Proposals sent</div><div class="v">{{ stats.proposals }}</div></div>
+    <div class="kpi"><div class="l">Deals closed</div><div class="v">{{ stats.closed }}</div></div>
+  </div>
+  <p class="tiny muted">Counts come from activities you log on lead profiles. Change your daily goal on the <a href="{{ url_for('admin.team') }}">Team</a> page.</p>
+  {% if overdue %}<div class="card"><div class="hd"><h2>Overdue follow-ups <span class="pill red">{{ overdue|length }}</span></h2></div><div class="bd flush"><table class="t"><tbody>
+    {% for f in overdue %}<tr><td>{{ f.due_at|dt }}</td><td class="name"><a href="{{ url_for('leads.profile', biz_id=f.business_id) }}">{{ f.name or 'Lead' }}</a></td><td>{{ f.note or '' }}</td><td>{{ f.phone or '' }}</td></tr>{% endfor %}
+  </tbody></table></div></div>{% endif %}
+  <div class="grid g2" style="align-items:start">
+    <div class="card"><div class="hd"><h2>Follow-ups due today</h2></div><div class="bd flush">
+      {% if due %}<table class="t"><tbody>{% for f in due %}<tr><td>{{ f.due_at[11:16] }}</td><td class="name"><a href="{{ url_for('leads.profile', biz_id=f.business_id) }}">{{ f.name or 'Lead' }}</a></td><td>{{ f.note or '' }}</td></tr>{% endfor %}</tbody></table>
+      {% else %}<div class="empty">Nothing due today.</div>{% endif %}</div></div>
+    <div class="card"><div class="hd"><h2>Highest-priority uncontacted</h2><small>Yours or unassigned</small></div><div class="bd flush">{{ mini(top, 'No uncontacted leads. Run a search.') }}</div></div>
+    <div class="card"><div class="hd"><h2>Assigned to me</h2></div><div class="bd flush">{{ mini(mine, 'No open leads assigned to you.') }}</div></div>
+    <div class="card"><div class="hd"><h2>Meetings scheduled</h2></div><div class="bd flush">{{ mini(meetings, 'No meetings scheduled.') }}</div></div>
+    <div class="card"><div class="hd"><h2>Pending proposals</h2></div><div class="bd flush">{{ mini(proposals, 'No pending proposals.') }}</div></div>
+  </div>
+  <div class="notice tiny"><strong>Reminder:</strong> this app never contacts anyone automatically. Check the do-not-contact list, use public business channels, and follow CAN-SPAM, TCPA and Florida telemarketing rules.</div>
+</div>
+{% endblock %}

@@ -1,0 +1,242 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}{{ lead.name or 'Lead #' ~ lead.id }}{% endblock %}
+{% block heading %}<a href="{{ url_for('leads.all_leads') }}" class="muted" style="font-weight:400">All Leads</a> / {{ lead.name or 'Lead #' ~ lead.id }}{% endblock %}
+{% block actions %}
+  {% if request.args.get('workflow') == 'next' %}<a class="btn primary" href="{{ url_for('sales.next_lead', after=lead.id) }}">Next lead →</a>{% endif %}
+{% endblock %}
+{% block content %}
+{% set nxt = request.full_path %}
+<div class="lead-head">
+  <div class="stack sm">
+    <div class="row">
+      {{ m.prio(lead.priority) }}
+      <span class="score" style="font-size:22px">{{ lead.opportunity_score if lead.opportunity_score is not none else '—' }}</span>
+      <span class="muted">/ 100 opportunity</span>
+      {% if lead.priority %}<span class="pill blue">{{ PRIORITY_LABELS[lead.priority] }}</span>{% endif %}
+      {{ m.website_pill(lead.website_status, lead.website_confidence) }}
+      {{ m.stage_pill(lead.stage) }}
+      <span class="pill">{{ category_label(lead.category) }}</span>
+    </div>
+    <div class="quick">
+      {% if lead.phone %}<button type="button" class="btn sm" data-copy="{{ lead.phone }}">Copy phone</button>{% endif %}
+      {% if lead.email %}<button type="button" class="btn sm" data-copy="{{ lead.email }}">Copy email</button>{% endif %}
+      {% if lead.website_url %}<a class="btn sm" href="{{ lead.website_url }}" target="_blank" rel="noopener noreferrer">Open website ↗</a>{% endif %}
+      <a class="btn sm" href="{{ lead.maps_url }}" target="_blank" rel="noopener noreferrer">Open Google Maps ↗</a>
+      <button type="button" class="btn sm" data-copy="{{ talking }}">Copy talking points</button>
+      <button type="button" class="btn sm" disabled title="Proposal generator is planned for Phase 3">Generate proposal</button>
+      <form method="post" action="{{ url_for('leads.flags', biz_id=lead.id) }}">{{ m.csrf() }}<input type="hidden" name="next" value="{{ nxt }}">
+        <input type="hidden" name="favorite" value="{{ 0 if lead.is_favorite else 1 }}"><button class="btn sm">{{ '★ Favorited' if lead.is_favorite else '☆ Favorite' }}</button></form>
+      <form method="post" action="{{ url_for('leads.flags', biz_id=lead.id) }}">{{ m.csrf() }}<input type="hidden" name="next" value="{{ nxt }}">
+        <input type="hidden" name="archived" value="{{ 0 if lead.is_archived else 1 }}"><button class="btn sm ghost">{{ 'Restore' if lead.is_archived else 'Archive' }}</button></form>
+    </div>
+  </div>
+</div>
+
+{% if dnc %}<div class="notice red" style="margin-top:14px"><strong>Do not contact.</strong> {{ dnc.reason }} (added {{ dnc.created_at|d }}). Outreach logging is blocked.</div>{% endif %}
+{% if recent_other %}<div class="notice warn" style="margin-top:14px">Last contacted by <strong>{{ recent_other.name }}</strong> on {{ lead.last_contact_at|dt }} UTC. Coordinate before reaching out again.</div>{% endif %}
+
+<div class="lead-grid">
+  <!-- LEFT -->
+  <div class="stack">
+    <div class="card">
+      <div class="hd"><h2>Why this score</h2><small>Lead opportunity · reasons from collected data</small></div>
+      <div class="bd stack sm">
+        {% for p in lead.opportunity_breakdown.get('parts', []) %}
+          <div>
+            <div class="row" style="justify-content:space-between"><strong>{{ p.label }}</strong><span class="score">{{ p.points }} / {{ p.max }}</span></div>
+            <div class="meter"><span style="width:{{ (p.points / p.max * 100) if p.max else 0 }}%"></span></div>
+            <small>{{ p.reasons|join(' ') }}</small>
+          </div>
+        {% else %}<p class="muted">Not scored yet.</p>{% endfor %}
+        {% for n in lead.opportunity_breakdown.get('notes', []) %}<div class="notice tiny">{{ n }}</div>{% endfor %}
+        <p class="tiny muted">Scores rank opportunities; they don't predict revenue or willingness to buy. Weights: Settings → Scoring.</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="hd"><h2>Website</h2>{{ m.website_pill(lead.website_status, lead.website_confidence) }}</div>
+      <div class="bd stack sm">
+        <dl class="kv">
+          <dt>URL</dt><dd>{% if lead.website_url %}<a href="{{ lead.website_url }}" target="_blank" rel="noopener noreferrer">{{ lead.website_url }}</a><span class="src">{{ lead.website_url_source }}</span>{% else %}<span class="muted">Not found</span>{% endif %}</dd>
+          <dt>Confidence</dt><dd>{{ lead.website_confidence|capitalize }}</dd>
+          <dt>Finding</dt><dd>{{ lead.website_note or '—' }}</dd>
+          <dt>Last checked</dt><dd>{{ lead.website_checked_at|dt }}</dd>
+        </dl>
+        {% for j in jobs %}<div class="notice tiny">{{ 'Audit' if j.type == 'audit' else 'Website check' }} {{ j.status }}{% if j.last_error %} — retrying ({{ j.last_error }}){% endif %}.</div>{% endfor %}
+        <div class="row">
+          <form method="post" action="{{ url_for('leads.website', biz_id=lead.id) }}" class="row">{{ m.csrf() }}<input type="hidden" name="next" value="{{ nxt }}">
+            <input name="website_url" placeholder="Set website URL manually" aria-label="Website URL" style="width:230px"><button class="btn sm">Save &amp; verify</button></form>
+          {% if lead.website_status == 'no_website_found' and lead.website_confidence != 'high' %}
+          <form method="post" action="{{ url_for('leads.website', biz_id=lead.id) }}" data-confirm="Confirm you searched and found no website for this business?">{{ m.csrf() }}<input type="hidden" name="next" value="{{ nxt }}">
+            <input type="hidden" name="confirm_none" value="1"><button class="btn sm">I verified: no website</button></form>{% endif %}
+          {% if lead.website_url %}
+          <form method="post" action="{{ url_for('leads.recheck', biz_id=lead.id) }}">{{ m.csrf() }}<input type="hidden" name="next" value="{{ nxt }}"><input type="hidden" name="what" value="check"><button class="btn sm ghost">Re-check status</button></form>
+          {% if lead.website_status in ('website_available','unknown') %}
+          <form method="post" action="{{ url_for('leads.recheck', biz_id=lead.id) }}">{{ m.csrf() }}<input type="hidden" name="next" value="{{ nxt }}"><input type="hidden" name="what" value="audit"><button class="btn sm primary">Run audit</button></form>{% endif %}
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="audit">
+      <div class="hd"><h2>Website audit</h2>
+        {% if audit %}<small>{{ audit.created_at|dt }} UTC · {{ audit.status|replace('_',' ') }}</small>{% endif %}</div>
+      <div class="bd stack">
+        {% if not audit %}
+          <p class="muted">{% if lead.website_status in ('website_available','unknown') and lead.website_url %}No audit yet. Use “Run audit”.{% elif lead.website_status == 'no_website_found' %}No website found — no website quality score is assigned.{% else %}No audit available for this website status.{% endif %}</p>
+        {% elif audit.status != 'done' %}
+          <div class="notice">{{ audit.error }}</div>
+        {% else %}
+          <div class="row" style="gap:24px">
+            <div><div class="muted tiny">Website quality</div><div class="score" style="font-size:26px">{{ audit.score }}<small class="muted">/100</small></div></div>
+            <div><div class="muted tiny">Audit completeness</div><div class="score" style="font-size:26px">{{ audit.completeness }}%</div></div>
+            <div><div class="muted tiny">Response</div><div class="score" style="font-size:16px">HTTP {{ audit.http_status }} · {{ audit.response_ms }} ms</div></div>
+          </div>
+          <div class="grid g2">
+          {% for key, c in breakdown.get('categories', {}).items() %}
+            <div><div class="row" style="justify-content:space-between"><strong>{{ c.label }}</strong>
+              <span class="score">{% if c.points is not none %}{{ c.points }} / {{ c.weight }}{% else %}<span class="muted">not measured</span>{% endif %}</span></div>
+              <div class="meter"><span style="width:{{ (c.ratio or 0) * 100 }}%"></span></div></div>
+          {% endfor %}
+          </div>
+          {% set groups = findings|groupby('category') %}
+          {% for cat, items in groups %}
+            <div><h3 style="margin-bottom:4px">{{ breakdown.categories[cat].label if breakdown.categories and cat in breakdown.categories else cat }}</h3>
+            {% for f in items %}
+              <div class="finding"><span class="res {{ f.result }}" aria-label="{{ f.result }}">{{ {'pass':'✓','fail':'✕','unknown':'?','info':'i'}[f.result] }}</span>
+                <span>{{ f.label }}{% if f.kind == 'indicator' %} <span class="pill" title="An objective marker that correlates with quality, not a design judgement">indicator</span>{% elif f.kind == 'ai_opinion' %} <span class="pill amber">AI/manual opinion</span>{% endif %}
+                  {% if f.detail %}<br><small>{{ f.detail }}</small>{% endif %}</span>
+                <span class="tiny muted">{{ 'not counted' if f.result == 'unknown' else (f.points_earned|round(1)) ~ '/' ~ f.points_possible }}</span></div>
+            {% endfor %}</div>
+          {% endfor %}
+          <div><h3>Technology (detected)</h3>
+            <div class="row" style="margin-top:4px">{% for t in tech %}<span class="pill" title="{{ t.evidence|join(', ') }}">{{ t.name }} · {{ t.confidence }}</span>{% endfor %}</div>
+            <small>Detection is based on page markers; low/medium confidence means the evidence is inconclusive.</small></div>
+          <form method="post" action="{{ url_for('leads.audit_override', audit_id=audit.id) }}" class="row">{{ m.csrf() }}
+            <label for="dp">Manual design/UX assessment</label>
+            <input id="dp" name="design_points" type="number" min="0" max="{{ weights.design_ux }}" step="1" value="{{ audit.design_override if audit.design_override is not none else '' }}" style="width:80px">
+            <small>/ {{ weights.design_ux }} — your opinion replaces the indicator-based design score; leave empty to remove.</small>
+            <button class="btn sm">Save</button></form>
+          <p class="tiny muted">Screenshots, browser rendering checks and AI visual review are planned for Phase 2. Checks marked “not counted” could not be completed and do not lower the score.</p>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="hd"><h2>Talking points</h2><small>Built from collected facts — not AI-generated</small></div>
+      <div class="bd"><pre style="white-space:pre-wrap;margin:0;font-family:inherit;font-size:13px">{{ talking }}</pre>
+        <p class="tiny muted" style="margin-top:8px">AI-written openers, emails, DMs and objection handling are planned for Phase 2 {% if not integrations.anthropic %}(and require ANTHROPIC_API_KEY){% endif %}.</p></div>
+    </div>
+  </div>
+
+  <!-- RIGHT -->
+  <div class="stack">
+    <div class="card">
+      <div class="hd"><h2>Business</h2>
+        <form method="post" action="{{ url_for('leads.refresh', biz_id=lead.id) }}" data-confirm="Refresh from Google Places? This is one billable Place Details request.">{{ m.csrf() }}<input type="hidden" name="next" value="{{ nxt }}"><button class="btn sm ghost" {{ 'disabled' if not integrations.google_places }}>Refresh from Google</button></form></div>
+      <div class="bd stack sm">
+        {% if not lead.provider_cache_present %}<div class="notice warn tiny">Google listing data for this lead has expired under the retention policy. Use “Refresh from Google” to reload it.</div>{% endif %}
+        <dl class="kv">
+          <dt>Name</dt><dd>{{ m.nf(lead.name) }}{% if lead.name %}<span class="src">{{ 'Google' if lead.provider_cache_present else 'manual' }}</span>{% endif %}</dd>
+          <dt>Phone</dt><dd>{% if lead.phone %}<a href="tel:{{ lead.phone }}">{{ lead.phone }}</a><span class="src">{{ 'Google' if lead.phone_source == 'google_places' else 'manual' }}</span>{% else %}<span class="muted">Not found</span>{% endif %}</dd>
+          <dt>Email</dt><dd>{% if lead.email %}<a href="mailto:{{ lead.email }}">{{ lead.email }}</a><span class="src">{{ 'official website' if (lead.email_source or '').startswith('official') else lead.email_source }}</span>{% else %}<span class="muted">Not found</span>{% endif %}</dd>
+          <dt>Address</dt><dd>{{ m.nf(lead.address) }}</dd>
+          <dt>Distance</dt><dd>{% if lead.distance_miles is not none %}≈ {{ lead.distance_miles }} mi <small>(straight-line, approximate)</small>{% else %}<span class="muted">Unknown</span>{% endif %}</dd>
+          <dt>Google rating</dt><dd>{% if lead.rating %}{{ lead.rating }} ★ · {{ lead.reviews or 0 }} reviews{% else %}<span class="muted">Not found</span>{% endif %}</dd>
+          <dt>Status</dt><dd>{{ (lead.business_status or 'Unverified')|replace('_',' ')|capitalize }}</dd>
+          <dt>Google type</dt><dd>{{ lead.google_type or '—' }}</dd>
+          <dt>Hours</dt><dd>{% if lead.hours %}<small>{{ lead.hours|join('<br>'|safe) }}</small>{% else %}<span class="muted">Not found</span>{% endif %}</dd>
+          <dt>Social</dt><dd>{% for s in lead.social_links %}<a href="{{ s.url }}" target="_blank" rel="noopener noreferrer">{{ s.network }}</a><span class="src">{{ s.source|replace('_',' ') }}</span>{% if not loop.last %}, {% endif %}{% else %}<span class="muted">Not found</span>{% endfor %}</dd>
+          <dt>Discovered</dt><dd>{{ lead.discovered_at|dt }}</dd>
+          <dt>Last verified</dt><dd>{{ lead.last_verified_at|dt }}</dd>
+          <dt>Google data until</dt><dd>{{ lead.provider_expires_at|d }}</dd>
+        </dl>
+        <details><summary class="tiny" style="cursor:pointer">Add details you verified yourself</summary>
+          <form method="post" action="{{ url_for('leads.manual', biz_id=lead.id) }}" class="stack sm" style="margin-top:8px">{{ m.csrf() }}<input type="hidden" name="next" value="{{ nxt }}">
+            <input name="manual_name" placeholder="Business name" value="{{ lead.manual_name or '' }}" aria-label="Business name">
+            <input name="manual_phone" placeholder="Business phone" value="{{ lead.manual_phone or '' }}" aria-label="Business phone">
+            <input name="email" placeholder="Public business email" aria-label="Public business email">
+            <small>Only enter public business contact details. Never guess personal emails.</small>
+            <button class="btn sm">Save</button></form></details>
+        <p class="tiny muted">Business data © Google. <a href="{{ lead.maps_url }}" target="_blank" rel="noopener noreferrer">View on Google Maps</a>.</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="hd"><h2>Sales</h2></div>
+      <div class="bd stack">
+        <div class="grid g2">
+          <form method="post" action="{{ url_for('leads.assign', biz_id=lead.id) }}" class="field">{{ m.csrf() }}<input type="hidden" name="next" value="{{ nxt }}">
+            <label for="as">Assigned rep</label>
+            <select id="as" name="user_id" data-autosubmit><option value="">Unassigned</option>{% for u in users %}<option value="{{ u.id }}" {{ 'selected' if lead.assigned_user_id == u.id }}>{{ u.name }}</option>{% endfor %}</select></form>
+          <form method="post" action="{{ url_for('leads.stage', biz_id=lead.id) }}" class="field">{{ m.csrf() }}<input type="hidden" name="next" value="{{ nxt }}">
+            <label for="st">Stage</label>
+            <select id="st" name="stage" data-autosubmit>{% for k, v in stages if k != 'do_not_contact' or lead.stage == 'do_not_contact' %}<option value="{{ k }}" {{ 'selected' if lead.stage == k }}>{{ v }}</option>{% endfor %}</select></form>
+        </div>
+        {% if lead.stage == 'closed_lost' %}
+        <form method="post" action="{{ url_for('leads.stage', biz_id=lead.id) }}" class="row">{{ m.csrf() }}<input type="hidden" name="next" value="{{ nxt }}"><input type="hidden" name="stage" value="closed_lost">
+          <input name="lost_reason" value="{{ lead.lost_reason or '' }}" placeholder="Lost reason" aria-label="Lost reason" style="flex:1"><button class="btn sm">Save reason</button></form>{% endif %}
+
+        <form method="post" action="{{ url_for('leads.activity', biz_id=lead.id) }}" class="stack sm">{{ m.csrf() }}<input type="hidden" name="next" value="{{ nxt }}">
+          <h3>Log outreach / mark as contacted</h3>
+          <div class="row">
+            <select name="type" aria-label="Activity type"><option value="call">Call</option><option value="email">Email (sent manually)</option><option value="dm">Social DM</option><option value="visit">In-person visit</option><option value="meeting">Meeting</option><option value="note">Note only</option></select>
+            <select name="outcome" aria-label="Outcome"><option value="">Outcome…</option><option value="no_answer">No answer</option><option value="voicemail">Left voicemail</option><option value="conversation">Conversation</option><option value="interested">Interested</option><option value="meeting_booked">Meeting booked</option><option value="not_interested">Not interested</option><option value="wrong_number">Wrong number</option></select>
+          </div>
+          <textarea name="notes" rows="2" placeholder="Notes (internal)"></textarea>
+          {% if recent_other %}<label class="row tiny"><input type="checkbox" name="confirm_duplicate" value="1"> I've checked with my teammate</label>{% endif %}
+          <div class="row end"><button class="btn primary sm" {{ 'disabled' if dnc }}>Log</button></div>
+        </form>
+
+        <div class="stack sm">
+          <h3>Follow-ups</h3>
+          {% for f in followups %}
+            <div class="row" style="justify-content:space-between">
+              <span>{% if f.done_at %}<s class="muted">{{ f.due_at|dt }}</s>{% else %}<strong>{{ f.due_at|dt }}</strong>{% endif %} {{ f.note or '' }} <small>· {{ f.user_name }}</small></span>
+              {% if not f.done_at %}<form method="post" action="{{ url_for('leads.followup_done', fu_id=f.id) }}">{{ m.csrf() }}<input type="hidden" name="next" value="{{ nxt }}"><button class="btn sm ghost">Done</button></form>{% endif %}
+            </div>
+          {% else %}<small class="muted">None scheduled.</small>{% endfor %}
+          <form method="post" action="{{ url_for('leads.followup', biz_id=lead.id) }}" class="row">{{ m.csrf() }}<input type="hidden" name="next" value="{{ nxt }}">
+            <input type="datetime-local" name="due_at" required aria-label="Follow-up date"><input name="note" placeholder="What to do" aria-label="Follow-up note" style="flex:1;min-width:120px"><button class="btn sm">Schedule</button></form>
+        </div>
+
+        <form method="post" action="{{ url_for('leads.deal', biz_id=lead.id) }}" class="stack sm">{{ m.csrf() }}<input type="hidden" name="next" value="{{ nxt }}">
+          <h3>Deal</h3>
+          <div class="grid g2">
+            <div class="field"><label for="pk" class="tiny">Package</label><select id="pk" name="package"><option value="">Not selected</option>
+              {% for k, p in packages.items() %}<option value="{{ k }}" {{ 'selected' if lead.package == k }}>{{ p.label }} (${{ p.upfront|int }}{% if p.monthly %} + ${{ p.monthly|int }}/mo{% endif %})</option>{% endfor %}</select></div>
+            <div class="field"><label for="ec" class="tiny">Expected close</label><input id="ec" type="date" name="expected_close" value="{{ lead.expected_close or '' }}"></div>
+            <div class="field"><label for="dv" class="tiny">Upfront value ($)</label><input id="dv" name="deal_value" type="number" step="0.01" min="0" value="{{ lead.deal_value if lead.deal_value is not none else '' }}"></div>
+            <div class="field"><label for="mv" class="tiny">Monthly value ($)</label><input id="mv" name="monthly_value" type="number" step="0.01" min="0" value="{{ lead.monthly_value if lead.monthly_value is not none else '' }}"></div>
+          </div>
+          <div class="row end"><button class="btn sm">Save deal</button></div>
+        </form>
+
+        <div class="notice tiny"><strong>Compliance reminder.</strong> Contact businesses only through their public business channels and honor opt-outs immediately.
+          Commercial emails must follow CAN-SPAM (accurate sender, physical address, working unsubscribe). Calls and texts are subject to the TCPA, the
+          National Do Not Call Registry and the Florida Telephone Solicitation Act — avoid autodialers and unsolicited texts to cell phones without consent. This is not legal advice.</div>
+        {% if dnc %}
+          <form method="post" action="{{ url_for('leads.dnc', biz_id=lead.id) }}" data-confirm="Remove this business from the do-not-contact list? Only do this if the opt-out was recorded in error.">{{ m.csrf() }}<input type="hidden" name="next" value="{{ nxt }}"><input type="hidden" name="remove" value="1"><button class="btn sm danger">Remove from do-not-contact</button></form>
+        {% else %}
+          <form method="post" action="{{ url_for('leads.dnc', biz_id=lead.id) }}" class="row" data-confirm="Add to the do-not-contact list? Their phone, email and domain will be blocked for outreach.">{{ m.csrf() }}<input type="hidden" name="next" value="{{ nxt }}">
+            <input name="reason" placeholder="Reason (e.g. asked not to be contacted)" aria-label="DNC reason" style="flex:1"><button class="btn sm danger">Do not contact</button></form>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="hd"><h2>Activity</h2></div>
+      <div class="bd">
+        <ul class="timeline">
+          {% for a in activities %}
+            <li><strong>{{ a.type|replace('_',' ')|capitalize }}</strong>{% if a.outcome %} · {{ a.outcome|replace('_',' ') }}{% endif %}
+              <small class="muted"> — {{ a.user_name or 'System' }}, {{ a.created_at|dt }} UTC</small>
+              {% if a.notes %}<div>{{ a.notes }}</div>{% endif %}</li>
+          {% else %}<li class="muted">No activity yet.</li>{% endfor %}
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

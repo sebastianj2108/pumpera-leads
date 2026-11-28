@@ -1,0 +1,21 @@
+{% macro csrf() %}<input type="hidden" name="_csrf" value="{{ csrf_token() }}">{% endmacro %}
+
+{% macro prio(p) %}{% if p %}<span class="prio {{ p }}" title="Priority {{ p }}">{{ p }}</span>{% else %}<span class="muted">—</span>{% endif %}{% endmacro %}
+
+{% macro website_pill(status, confidence=None) -%}
+  {%- set cls = {'no_website_found':'blue','website_available':'green','social_only':'blue','inaccessible':'red','under_construction':'amber','parked_or_expired':'red','unknown':''}[status] -%}
+  <span class="pill {{ cls }}" title="{{ WEBSITE_STATUS_LABELS[status] }}{% if confidence %} · confidence: {{ confidence }}{% endif %}">{{ WEBSITE_STATUS_LABELS[status] }}{% if confidence == 'low' and status == 'no_website_found' %}?{% endif %}</span>
+{%- endmacro %}
+
+{% macro stage_pill(stage) -%}
+  {%- set cls = {'closed_won':'green','closed_lost':'red','do_not_contact':'red','meeting_scheduled':'blue','proposal_sent':'blue','negotiation':'blue','interested':'blue'}.get(stage, '') -%}
+  <span class="pill {{ cls }}">{{ STAGE_LABELS[stage] }}</span>
+{%- endmacro %}
+
+{% macro nf(v, suffix='') %}{% if v is none or v == '' %}<span class="muted">Not found</span>{% else %}{{ v }}{{ suffix }}{% endif %}{% endmacro %}
+
+{% macro bars(items, empty='No data yet.') %}
+  {% if items %}<div class="bars">{% for b in items %}
+    <div class="bar"><span class="lbl" title="{{ b.label }}">{{ b.label }}</span><span class="track"><span class="fill" style="width:{{ b.pct }}%"></span></span><span class="n">{{ b.n }}</span></div>
+  {% endfor %}</div>{% else %}<p class="muted">{{ empty }}</p>{% endif %}
+{% endmacro %}

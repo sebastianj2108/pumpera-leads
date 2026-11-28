@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Merge duplicates{% endblock %}
+{% block heading %}Merge duplicate leads{% endblock %}
+{% block content %}
+<form method="post" class="stack" style="max-width:900px">{{ m.csrf() }}
+  <input type="hidden" name="a" value="{{ la.id }}"><input type="hidden" name="b" value="{{ lb.id }}">
+  <p>Choose the record to keep. Activities, follow-ups, audits and assignments from the other record are moved to it; empty fields are filled from the other record. The other record is archived and redirects here.</p>
+  <div class="grid g2">
+    {% for l in (la, lb) %}
+    <label class="card" style="cursor:pointer"><div class="hd"><span class="row"><input type="radio" name="keep" value="{{ l.id }}" {{ 'checked' if loop.first }}> <strong>{{ l.name or 'Lead #' ~ l.id }}</strong></span><small>#{{ l.id }}</small></div>
+      <div class="bd"><dl class="kv">
+        <dt>Phone</dt><dd>{{ m.nf(l.phone) }}</dd><dt>Email</dt><dd>{{ m.nf(l.email) }}</dd><dt>Website</dt><dd>{{ m.nf(l.website_url) }}</dd>
+        <dt>Address</dt><dd>{{ m.nf(l.address) }}</dd><dt>Stage</dt><dd>{{ STAGE_LABELS[l.stage] }}</dd><dt>Assigned</dt><dd>{{ l.assigned_name or '—' }}</dd>
+        <dt>Place ID</dt><dd><small>{{ l.place_id or '—' }}</small></dd></dl></div></label>
+    {% endfor %}
+  </div>
+  <div class="row"><button class="btn primary">Merge</button><a class="btn ghost" href="{{ url_for('leads.all_leads') }}">Cancel</a></div>
+</form>
+{% endblock %}

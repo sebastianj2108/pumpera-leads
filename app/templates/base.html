@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>{% block title %}Pumpera Leads{% endblock %} · Pumpera Leads</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='8' fill='%232447F5'/%3E%3Ccircle cx='46' cy='46' r='6' fill='%23FF4141'/%3E%3C/svg%3E">
+</head>
+<body>
+{% set ep = request.endpoint or '' %}
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="wordmark">pumpera<span class="dot"></span><span class="sub">Leads</span></span>
+      <button class="collapse-btn" type="button" aria-label="Collapse sidebar" title="Collapse sidebar">⇤</button>
+    </div>
+    <nav class="nav" aria-label="Main">
+      {% macro item(endpoint, icon, label) -%}
+        <a href="{{ url_for(endpoint) }}" class="{{ 'active' if ep == endpoint or (endpoint == 'leads.all_leads' and ep == 'leads.profile') else '' }}" title="{{ label }}"><span class="ic" aria-hidden="true">{{ icon }}</span><span class="label">{{ label }}</span></a>
+      {%- endmacro %}
+      {{ item('sales.overview', '◧', 'Overview') }}
+      {{ item('leads.find', '⌕', 'Find Leads') }}
+      {{ item('leads.all_leads', '☰', 'All Leads') }}
+      {{ item('leads.audits', '✓', 'Website Audits') }}
+      {{ item('admin.map_view', '⌖', 'Map View') }}
+      <div class="sep"></div>
+      {{ item('sales.today', '◎', "Today's Sales") }}
+      {{ item('sales.pipeline', '▥', 'Sales Pipeline') }}
+      {{ item('admin.proposals', '▤', 'Proposals') }}
+      <div class="sep"></div>
+      {{ item('admin.team', '◉', 'Team') }}
+      {{ item('admin.usage', '$', 'API Usage') }}
+      {{ item('admin.settings', '⚙', 'Settings') }}
+    </nav>
+    {% if current_user %}
+    <div class="user-box">
+      <span class="label"><strong>{{ current_user.name }}</strong><br><small>{{ current_user.role|capitalize }}</small></span>
+      <form method="post" action="{{ url_for('auth.logout') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn sm ghost" title="Sign out">Sign out</button></form>
+    </div>
+    {% endif %}
+  </aside>
+  <div class="main">
+    {% if not integrations.google_places %}
+      <div class="integration-warn">Google Places API key is not configured, so <strong>Find Leads</strong> can't run searches yet. <a href="{{ url_for('admin.settings') }}#integrations">How to configure →</a></div>
+    {% endif %}
+    <header class="topbar">
+      <h1>{% block heading %}{% endblock %}</h1>
+      <div class="actions">{% block actions %}{% endblock %}</div>
+    </header>
+    <main class="content">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for cat, msg in messages %}<div class="flash {{ cat }}" role="status">{{ msg }}</div>{% endfor %}
+      {% endwith %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+<script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</body>
+</html>

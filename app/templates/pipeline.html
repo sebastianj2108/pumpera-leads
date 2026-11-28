@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Sales Pipeline{% endblock %}
+{% block heading %}Sales Pipeline{% endblock %}
+{% block actions %}
+  <a class="btn {{ 'primary' if assigned != 'me' }}" href="{{ url_for('sales.pipeline', show_new=request.args.get('show_new')) }}">Everyone</a>
+  <a class="btn {{ 'primary' if assigned == 'me' }}" href="{{ url_for('sales.pipeline', assigned='me', show_new=request.args.get('show_new')) }}">Mine</a>
+  <a class="btn" href="{{ url_for('sales.pipeline', assigned=assigned or None, show_new=None if show_new else '1') }}">{{ 'Hide' if show_new else 'Show' }} “New lead” column</a>
+  <a class="btn" href="{{ url_for('leads.all_leads', sort='stage') }}">Table view</a>
+{% endblock %}
+{% block content %}
+<p class="tiny muted" style="margin-bottom:10px">Drag cards between columns to change the stage. Moving to Do-not-contact is done from the lead profile so the opt-out is recorded properly.</p>
+<div class="kanban">
+  {% for key, label in stages if key != 'new' or show_new %}
+    <section class="kcol" data-stage="{{ key }}" aria-label="{{ label }}">
+      <div class="hd"><span>{{ label }}</span><span class="cnt muted">{{ cols[key]|length }}</span></div>
+      <div class="list">
+        {% for l in cols[key][:200] %}
+          <article class="kcard" draggable="true" data-id="{{ l.id }}">
+            <a class="t1" href="{{ url_for('leads.profile', biz_id=l.id) }}">{{ l.name or 'Lead #' ~ l.id }}</a>
+            <div class="row" style="gap:6px">{{ m.prio(l.priority) }}<span class="score">{{ l.opportunity_score or '—' }}</span>
+              <small class="muted">{{ l.assigned_name or 'Unassigned' }}</small>
+              {% if l.deal_value %}<small>· {{ l.deal_value|money }}</small>{% endif %}</div>
+            {% if l.next_follow_up %}<small class="muted">Follow-up {{ l.next_follow_up|d }}</small>{% endif %}
+          </article>
+        {% endfor %}
+        {% if cols[key]|length > 200 %}<small class="muted">+{{ cols[key]|length - 200 }} more — use the table view.</small>{% endif %}
+      </div>
+    </section>
+  {% endfor %}
+</div>
+{% endblock %}

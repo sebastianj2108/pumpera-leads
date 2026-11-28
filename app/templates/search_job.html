@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Search #{{ job.id }}{% endblock %}
+{% block heading %}Search #{{ job.id }}{% endblock %}
+{% block actions %}<a class="btn" href="{{ url_for('leads.all_leads', search_job=job.id) }}">Open in All Leads</a><a class="btn" href="{{ url_for('leads.find') }}">New search</a>{% endblock %}
+{% block content %}
+{% if job.status in ('queued','running') %}<span data-autorefresh="4"></span>{% endif %}
+<div class="stack">
+  <div class="kpis">
+    <div class="kpi"><div class="l">Status</div><div class="v" style="font-size:16px">{{ job.status|capitalize }}</div></div>
+    <div class="kpi"><div class="l">Origin</div><div class="v" style="font-size:14px">{{ job.origin_label or '…' }}</div></div>
+    <div class="kpi"><div class="l">Radius</div><div class="v">{{ params.radius_miles }} mi</div></div>
+    <div class="kpi"><div class="l">API requests</div><div class="v">{{ job.requests_made }}</div></div>
+    <div class="kpi"><div class="l">Results seen / kept</div><div class="v">{{ job.results_seen }} / {{ job.results_kept }}</div></div>
+    <div class="kpi"><div class="l">New businesses</div><div class="v">{{ job.new_businesses }}</div></div>
+    <div class="kpi"><div class="l">Est. cost</div><div class="v">${{ '%.2f'|format(job.est_cost) }}</div></div>
+  </div>
+  {% if job.message %}<div class="notice {{ 'red' if job.status == 'failed' else 'warn' if job.status == 'stopped' else '' }}">{{ job.message }}</div>{% endif %}
+  {% if job.status in ('queued','running') %}<p class="muted">Running in the background — this page refreshes automatically. Website checks start as results arrive.</p>{% endif %}
+  <div class="table-wrap">
+    <table class="t"><thead><tr><th></th><th>Business</th><th>Category</th><th>City</th><th class="num">Dist. (≈mi)</th><th class="num">Rating</th><th class="num">Reviews</th><th>Website</th><th class="num">Score</th></tr></thead>
+    <tbody>{% for l in leads %}
+      <tr><td>{{ m.prio(l.priority) }}</td><td class="name"><a href="{{ url_for('leads.profile', biz_id=l.id) }}">{{ l.name or 'Name unavailable' }}</a></td>
+        <td>{{ category_label(l.category) }}</td><td>{{ l.city or '—' }}</td><td class="num">{{ l.distance_miles if l.distance_miles is not none else '—' }}</td>
+        <td class="num">{{ l.rating or '—' }}</td><td class="num">{{ l.reviews or '—' }}</td><td>{{ m.website_pill(l.website_status, l.website_confidence) }}</td>
+        <td class="num score">{{ l.opportunity_score if l.opportunity_score is not none else '—' }}</td></tr>
+    {% else %}<tr><td colspan="9"><div class="empty">{{ 'Waiting for results…' if job.status in ('queued','running') else 'No businesses matched this search.' }}</div></td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+  <p class="tiny muted">Distances are straight-line from the home base and approximate. Business data © Google (Places API).</p>
+</div>
+{% endblock %}

@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}API Usage{% endblock %}
+{% block heading %}API Usage &amp; Costs{% endblock %}
+{% block content %}
+<div class="stack">
+  <div class="kpis">
+    <div class="kpi"><div class="l">Estimated spend this month</div><div class="v">${{ '%.2f'|format(spend) }}</div>
+      <div class="meter"><span style="width:{{ budget_pct }}%;{{ 'background:var(--red)' if budget_pct >= 90 }}"></span></div><small class="muted">{{ budget_pct }}% of ${{ '%.2f'|format(limits.monthly_budget_usd) }}</small></div>
+    <div class="kpi"><div class="l">Paid API requests today</div><div class="v">{{ today }} <small class="muted" style="font-size:13px">/ {{ limits.max_daily_api_requests }}</small></div></div>
+    {% for q in queue if q.status in ('queued','running') %}<div class="kpi"><div class="l">{{ q.type|replace('_',' ')|capitalize }} jobs {{ q.status }}</div><div class="v">{{ q.n }}</div></div>{% endfor %}
+  </div>
+  <div class="notice tiny">Costs are <strong>estimates</strong> using the per-request prices below. Google bills per request based on the most expensive field in the field mask, and applies monthly free usage caps that these estimates do not subtract — check your real bill in Google Cloud Console → Billing. Website checks and audits of businesses' own sites are free; PageSpeed Insights has no charge but has a quota.</div>
+
+  <div class="grid g2" style="align-items:start">
+    <div class="card"><div class="hd"><h2>This month by API</h2></div><div class="bd flush">
+      {% if month %}<table class="t"><thead><tr><th>Provider</th><th>SKU</th><th class="num">Requests</th><th class="num">Errors</th><th class="num">Est. cost</th></tr></thead><tbody>
+      {% for r in month %}<tr><td>{{ r.provider }}</td><td>{{ r.sku }}</td><td class="num">{{ r.n }}</td><td class="num">{{ r.errors }}</td><td class="num">${{ '%.3f'|format(r.cost) }}</td></tr>{% endfor %}
+      </tbody></table>{% else %}<div class="empty">No API requests this month.</div>{% endif %}</div></div>
+    <div class="card"><div class="hd"><h2>Last 30 days</h2></div><div class="bd flush">
+      {% if daily %}<table class="t"><thead><tr><th>Day</th><th class="num">Requests</th><th class="num">Est. cost</th></tr></thead><tbody>
+      {% for r in daily %}<tr><td>{{ r.d }}</td><td class="num">{{ r.n }}</td><td class="num">${{ '%.3f'|format(r.cost) }}</td></tr>{% endfor %}</tbody></table>
+      {% else %}<div class="empty">No usage yet.</div>{% endif %}</div></div>
+  </div>
+
+  <form method="post" class="card">{{ m.csrf() }}
+    <div class="hd"><h2>Limits</h2>{% if current_user.role != 'admin' %}<small>Only admins can change limits</small>{% endif %}</div>
+    <div class="bd stack">
+      <div class="grid g3">
+        <div class="field"><label for="l1">Max results per search</label><input id="l1" name="max_results_per_search" type="number" min="1" max="500" value="{{ limits.max_results_per_search }}"></div>
+        <div class="field"><label for="l2">Max paid API requests per day</label><input id="l2" name="max_daily_api_requests" type="number" min="0" value="{{ limits.max_daily_api_requests }}"><small>Always enforced.</small></div>
+        <div class="field"><label for="l3">Monthly spending limit (USD)</label><input id="l3" name="monthly_budget_usd" type="number" step="0.01" min="0" value="{{ limits.monthly_budget_usd }}"></div>
+        <div class="field"><label for="l4">Max websites audited per search batch</label><input id="l4" name="max_audits_per_batch" type="number" min="0" value="{{ limits.max_audits_per_batch }}"></div>
+        <div class="field"><label for="l5">Max AI analyses per batch</label><input id="l5" name="max_ai_analyses_per_batch" type="number" min="0" value="{{ limits.max_ai_analyses_per_batch }}"><small>Used when AI analysis ships (Phase 2).</small></div>
+        <div class="field"><label for="l6">Pages checked per audit crawl</label><input id="l6" name="crawl_max_pages" type="number" min="0" max="30" value="{{ limits.crawl_max_pages }}"></div>
+      </div>
+      <label class="row"><input type="checkbox" name="auto_stop_at_limits" value="1" {{ 'checked' if limits.auto_stop_at_limits }}> Stop automatically when the monthly spending limit is reached</label>
+      <label class="row"><input type="checkbox" name="auto_audit_new_leads" value="1" {{ 'checked' if limits.auto_audit_new_leads }}> Automatically audit top new leads after each search</label>
+      <h3>Estimated cost per request (USD)</h3>
+      <div class="grid g3">{% for k, v in costs.items() %}
+        <div class="field"><label for="c-{{ k }}" class="tiny">{{ k|replace('_',' ') }}</label><input id="c-{{ k }}" name="cost_{{ k }}" type="number" step="0.0001" min="0" value="{{ v }}"></div>{% endfor %}</div>
+      <div class="row end"><button class="btn primary" {{ 'disabled' if current_user.role != 'admin' }}>Save limits</button></div>
+    </div>
+  </form>
+</div>
+{% endblock %}

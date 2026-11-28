@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Overview{% endblock %}
+{% block heading %}Overview{% endblock %}
+{% block actions %}<a class="btn" href="{{ url_for('sales.today') }}">Today's Sales</a><a class="btn primary" href="{{ url_for('leads.find') }}">Find leads</a>{% endblock %}
+{% block content %}
+<div class="stack">
+  <div class="kpis">
+    <div class="kpi"><div class="l">Discovered businesses</div><div class="v">{{ k.total }}</div></div>
+    <div class="kpi"><div class="l">No website found</div><div class="v">{{ k.no_website }}</div></div>
+    <div class="kpi"><div class="l">Weak or broken websites</div><div class="v">{{ k.poor }}</div></div>
+    <div class="kpi"><div class="l">Priority A</div><div class="v">{{ k.prio_a }}</div></div>
+    <div class="kpi"><div class="l">Priority B</div><div class="v">{{ k.prio_b }}</div></div>
+    <div class="kpi"><div class="l">Contacted</div><div class="v">{{ k.contacted }}</div></div>
+    <div class="kpi"><div class="l">Meetings scheduled</div><div class="v">{{ k.meetings }}</div></div>
+    <div class="kpi"><div class="l">Proposals sent</div><div class="v">{{ k.proposals }}</div></div>
+    <div class="kpi"><div class="l">Clients acquired</div><div class="v">{{ k.won }}</div></div>
+    <div class="kpi"><div class="l">Contracted revenue (upfront)</div><div class="v">{{ k.revenue|money }}</div></div>
+    <div class="kpi"><div class="l">Monthly recurring revenue</div><div class="v">{{ k.mrr|money }}</div></div>
+  </div>
+
+  {% if not k.total %}
+    <div class="card"><div class="empty">
+      <h3>No leads yet</h3>
+      <p>Run your first search to discover local businesses. Charts appear once there is real data.</p>
+      <p style="margin-top:12px"><a class="btn primary" href="{{ url_for('leads.find') }}">Find leads</a></p>
+    </div></div>
+  {% else %}
+  <div class="grid g3">
+    <div class="card"><div class="hd"><h2>Leads by industry</h2></div><div class="bd">{{ m.bars(charts.industry) }}</div></div>
+    <div class="card"><div class="hd"><h2>Leads by city</h2></div><div class="bd">{{ m.bars(charts.city) }}</div></div>
+    <div class="card"><div class="hd"><h2>Website availability</h2></div><div class="bd">{{ m.bars(charts.website) }}</div></div>
+    <div class="card"><div class="hd"><h2>Opportunity distribution</h2></div><div class="bd">{{ m.bars(charts.priority) }}</div></div>
+    <div class="card"><div class="hd"><h2>Sales pipeline</h2></div><div class="bd">{{ m.bars(charts.pipeline) }}</div></div>
+    <div class="card"><div class="hd"><h2>Outreach activity · 14 days</h2></div><div class="bd">{{ m.bars(charts.activity, 'No calls, emails, DMs or visits logged yet.') }}</div></div>
+  </div>
+  <div class="card"><div class="hd"><h2>Conversion rates</h2><small>Based only on logged activity and stages</small></div><div class="bd">
+    {% if conv %}<div class="grid g3">{% for label, num, den in conv %}
+      <div><div class="muted tiny">{{ label }}</div><div class="score" style="font-size:20px">{{ (num / den * 100)|round|int }}%</div><small>{{ num }} of {{ den }}</small></div>
+    {% endfor %}</div>{% else %}<p class="muted">Conversion rates appear after you log your first contacts.</p>{% endif %}
+  </div></div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Settings{% endblock %}
+{% block heading %}Settings{% endblock %}
+{% block content %}
+{% set ro = current_user.role != 'admin' %}
+<div class="stack" style="max-width:1100px">
+  {% if ro %}<div class="notice">Only admins can change settings. You can view them here.</div>{% endif %}
+
+  <div class="card" id="integrations"><div class="hd"><h2>Integrations</h2><small>Keys are read from the server's environment (.env) — never stored in the database or sent to the browser</small></div>
+    <div class="bd flush"><table class="t"><thead><tr><th>Service</th><th>Status</th><th>Environment variable</th><th>Used for</th></tr></thead><tbody>
+      {% for key, label, env, use in [
+        ('google_places','Google Places API (New)','GOOGLE_PLACES_API_KEY','Business discovery (required)'),
+        ('pagespeed','Google PageSpeed Insights API','PAGESPEED_API_KEY','Mobile performance and Core Web Vitals in audits (optional, free with quota)'),
+        ('google_routes','Google Routes API','GOOGLE_ROUTES_API_KEY','Driving distance / visit planning (Phase 3, not used yet)'),
+        ('anthropic','Anthropic API','ANTHROPIC_API_KEY','AI sales scripts (Phase 2, not used yet)')] %}
+        <tr><td class="name">{{ label }}</td><td><span class="pill {{ 'green' if integrations[key] else 'amber' }}">{{ 'Configured' if integrations[key] else 'Not configured' }}</span></td><td><code>{{ env }}</code></td><td>{{ use }}</td></tr>
+      {% endfor %}
+    </tbody></table>
+    <div class="bd tiny muted">To configure: add the key to <code>.env</code> on the server and restart the app. Google Places setup: Google Cloud Console → enable “Places API (New)” → create an API key restricted to that API → set a budget alert. Details in README.md.<br>
+      Crawler user agent: <code>{{ ua }}</code></div></div></div>
+
+  <form method="post" class="card">{{ m.csrf() }}<input type="hidden" name="section" value="home_base">
+    <div class="hd"><h2>Home base</h2><small>Distances are straight-line from here (approximate)</small></div>
+    <div class="bd grid g4">
+      <div class="field"><label for="hl">Label</label><input id="hl" name="label" value="{{ home.label }}" {{ 'disabled' if ro }}></div>
+      <div class="field"><label for="hla">Latitude</label><input id="hla" name="lat" value="{{ home.lat }}" {{ 'disabled' if ro }}></div>
+      <div class="field"><label for="hlo">Longitude</label><input id="hlo" name="lng" value="{{ home.lng }}" {{ 'disabled' if ro }}></div>
+      <div style="align-self:end"><button class="btn primary" {{ 'disabled' if ro }}>Save &amp; recalculate</button></div>
+    </div></form>
+
+  <form method="post" class="card">{{ m.csrf() }}<input type="hidden" name="section" value="weights">
+    <div class="hd"><h2>Scoring</h2><small>Each weight group must total 100</small></div>
+    <div class="bd stack">
+      <div class="grid g2">
+        <div><h3>Lead opportunity weights</h3><div class="grid g3" style="margin-top:6px">
+          {% for k, v in ow.items() %}<div class="field"><label class="tiny" for="ow-{{ k }}">{{ k|replace('_',' ')|capitalize }}</label><input id="ow-{{ k }}" name="opportunity_weights.{{ k }}" type="number" min="0" max="100" value="{{ v }}" {{ 'disabled' if ro }}></div>{% endfor %}</div></div>
+        <div><h3>Website quality weights</h3><div class="grid g3" style="margin-top:6px">
+          {% for k, v in ww.items() %}<div class="field"><label class="tiny" for="ww-{{ k }}">{{ k|replace('_',' ')|replace('ux','UX')|replace('seo a11y','SEO & accessibility')|capitalize }}</label><input id="ww-{{ k }}" name="website_weights.{{ k }}" type="number" min="0" max="100" value="{{ v }}" {{ 'disabled' if ro }}></div>{% endfor %}</div></div>
+      </div>
+      <div><h3>Industry fit (%)</h3><small>Our own assumption about how well each category fits Pumpera's offer — not a fact about any business.</small>
+        <div class="grid g4" style="margin-top:6px;gap:8px">
+          {% for k, (label, _q) in categories.items() %}<div class="field"><label class="tiny" for="fit-{{ k }}">{{ label }}</label><input id="fit-{{ k }}" name="fit.{{ k }}" type="number" min="0" max="100" value="{{ ((fit.get(k, 0.6)) * 100)|round|int }}" {{ 'disabled' if ro }}></div>{% endfor %}
+          <div class="field"><label class="tiny" for="fit-c">Custom categories</label><input id="fit-c" name="fit._custom" type="number" min="0" max="100" value="{{ (fit.get('_custom', 0.6) * 100)|round|int }}" {{ 'disabled' if ro }}></div>
+        </div></div>
+      <div class="row end"><button class="btn primary" {{ 'disabled' if ro }}>Save &amp; rescore all leads</button></div>
+    </div></form>
+
+  <form method="post" class="card">{{ m.csrf() }}<input type="hidden" name="section" value="packages">
+    <div class="hd"><h2>Packages</h2></div>
+    <div class="bd grid g2">
+      {% for k, p in packages.items() %}<div class="grid g2"><div class="field"><label class="tiny" for="{{ k }}-u">{{ p.label }} — upfront ($)</label><input id="{{ k }}-u" name="{{ k }}.upfront" type="number" step="0.01" min="0" value="{{ p.upfront }}" {{ 'disabled' if ro }}></div>
+        <div class="field"><label class="tiny" for="{{ k }}-m">Monthly ($)</label><input id="{{ k }}-m" name="{{ k }}.monthly" type="number" step="0.01" min="0" value="{{ p.monthly }}" {{ 'disabled' if ro }}></div></div>{% endfor %}
+      <div><button class="btn primary" {{ 'disabled' if ro }}>Save packages</button></div>
+    </div></form>
+
+  <form method="post" class="card">{{ m.csrf() }}<input type="hidden" name="section" value="retention">
+    <div class="hd"><h2>Data retention &amp; exports</h2></div>
+    <div class="bd stack sm">
+      <p class="tiny">Google Places content (names, phones, addresses, ratings, hours, coordinates) is kept in a separate cache table and <strong>deleted automatically</strong> after the period below.
+        Google place IDs may be stored indefinitely and are used to refresh data on demand. Your CRM notes, activities and data collected from businesses' own websites are stored separately and kept.
+        Review the current Google Maps Platform Terms and Places API policies — this setting is a safeguard, not legal advice.</p>
+      <div class="row"><label for="rd">Keep Google Places content for</label><input id="rd" name="provider_cache_days" type="number" min="1" max="30" value="{{ retention.provider_cache_days }}" style="width:80px" {{ 'disabled' if ro }}> days</div>
+      <label class="row"><input type="checkbox" name="include_provider_fields_in_export" value="1" {{ 'checked' if retention.include_provider_fields_in_export }} {{ 'disabled' if ro }}>
+        Include Google Places fields (name, phone, address, rating) in CSV/Excel exports — only enable if your use complies with Google's terms</label>
+      <div class="row end"><button class="btn primary" {{ 'disabled' if ro }}>Save &amp; purge expired data</button></div>
+    </div></form>
+
+  <div class="card"><div class="hd"><h2>Outreach compliance</h2></div><div class="bd tiny stack sm">
+    <p>Pumpera Leads never sends emails, texts or calls automatically. Reps contact businesses manually and must:</p>
+    <ul style="margin:0;padding-left:18px">
+      <li>Honor opt-outs immediately — use “Do not contact” on the lead profile (blocks the phone, email and domain).</li>
+      <li>Follow CAN-SPAM for commercial email: truthful headers and subject lines, your physical postal address, and a working opt-out.</li>
+      <li>Follow the TCPA, the National Do Not Call Registry and the Florida Telephone Solicitation Act for calls and texts; don't use autodialers or send marketing texts without prior express written consent.</li>
+      <li>Use public business contact channels only; never collect personal information.</li>
+    </ul><p class="muted">This is a reminder, not legal advice. Have counsel review your outreach practices.</p></div></div>
+</div>
+{% endblock %}

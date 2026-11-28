@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Website Audits{% endblock %}
+{% block heading %}Website Audits{% endblock %}
+{% block content %}
+<div class="stack">
+  <div class="kpis">
+    {% set q = {} %}
+    {% for r in queue %}<div class="kpi"><div class="l">{{ r.type|replace('_',' ')|capitalize }} · {{ r.status }}</div><div class="v">{{ r.n }}</div></div>
+    {% else %}<div class="kpi"><div class="l">Queue</div><div class="v">0</div></div>{% endfor %}
+  </div>
+  <div class="notice tiny">Audits analyze public pages only, respect robots.txt, never submit forms, and use a small polite crawl
+    (Settings → API Usage → crawl pages). Checks that can't be completed are marked “not counted” instead of failing.
+    {% if not integrations.pagespeed %} PageSpeed/Core Web Vitals are skipped until PAGESPEED_API_KEY is set.{% endif %}</div>
+  <div class="card"><div class="hd"><h2>Recent audits</h2></div><div class="bd flush">
+    {% if recent %}<div class="table-wrap" style="border:0;border-radius:0"><table class="t"><thead><tr><th>Business</th><th>URL</th><th>Status</th><th class="num">Score</th><th class="num">Completeness</th><th>When (UTC)</th></tr></thead><tbody>
+    {% for a in recent %}<tr><td class="name"><a href="{{ url_for('leads.profile', biz_id=a.business_id) }}#audit">{{ a.name or 'Lead #' ~ a.business_id }}</a></td>
+      <td title="{{ a.final_url or a.url }}">{{ (a.final_url or a.url)|truncate(48) }}</td>
+      <td><span class="pill {{ 'green' if a.status == 'done' else 'amber' if a.status == 'blocked_by_robots' else 'red' }}">{{ a.status|replace('_',' ') }}</span></td>
+      <td class="num score">{{ a.score if a.score is not none else '—' }}</td><td class="num">{{ a.completeness }}%</td><td>{{ a.created_at|dt }}</td></tr>{% endfor %}
+    </tbody></table></div>{% else %}<div class="empty">No audits yet. Audits start automatically after searches, or from a lead profile.</div>{% endif %}
+  </div></div>
+  {% if failed %}<div class="card"><div class="hd"><h2>Failed jobs</h2></div><div class="bd flush"><table class="t"><thead><tr><th>Business</th><th>Type</th><th>Attempts</th><th>Error</th></tr></thead><tbody>
+    {% for j in failed %}<tr><td>{{ j.name or '—' }}</td><td>{{ j.type }}</td><td>{{ j.attempts }}</td><td title="{{ j.last_error }}">{{ (j.last_error or '')|truncate(80) }}</td></tr>{% endfor %}
+  </tbody></table></div></div>{% endif %}
+</div>
+{% endblock %}

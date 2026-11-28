@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Team{% endblock %}
+{% block heading %}Team{% endblock %}
+{% block content %}
+<div class="stack">
+  <div class="table-wrap"><table class="t"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th class="num">Assigned leads</th><th class="num">Touches (7d)</th><th class="num">Won</th><th>Daily goal</th>{% if current_user.role == 'admin' %}<th></th>{% endif %}</tr></thead><tbody>
+  {% for u in users %}
+    <tr><td class="name">{{ u.name }}{% if u.id == current_user.id %} <small class="muted">(you)</small>{% endif %}</td><td>{{ u.email }}</td>
+      <td><span class="pill {{ 'blue' if u.role == 'admin' }}">{{ u.role }}</span></td><td>{{ 'Active' if u.is_active else 'Deactivated' }}</td>
+      <td class="num">{{ u.assigned }}</td><td class="num">{{ u.touches_7d }}</td><td class="num">{{ u.won }}</td>
+      <td>{% if u.id == current_user.id or current_user.role == 'admin' %}
+        <form method="post" class="row">{{ m.csrf() }}<input type="hidden" name="action" value="goal"><input type="hidden" name="user_id" value="{{ u.id }}">
+          <input type="number" name="daily_goal" value="{{ u.daily_goal }}" min="0" max="1000" style="width:70px" aria-label="Daily goal"><button class="btn sm">Save</button></form>
+        {% else %}{{ u.daily_goal }}{% endif %}</td>
+      {% if current_user.role == 'admin' %}<td><div class="row">
+        {% for action, label in ([('deactivate','Deactivate')] if u.is_active else [('activate','Activate')]) + ([('make_rep','Make rep')] if u.role == 'admin' else [('make_admin','Make admin')]) + [('reset','Reset password')] %}
+          <form method="post" {% if action in ('deactivate','reset') %}data-confirm="{{ label }} for {{ u.name }}?"{% endif %}>{{ m.csrf() }}<input type="hidden" name="action" value="{{ action }}"><input type="hidden" name="user_id" value="{{ u.id }}"><button class="btn sm ghost">{{ label }}</button></form>
+        {% endfor %}</div></td>{% endif %}</tr>
+  {% endfor %}
+  </tbody></table></div>
+
+  {% if current_user.role == 'admin' %}
+  <form method="post" class="card" style="max-width:760px">{{ m.csrf() }}<input type="hidden" name="action" value="create">
+    <div class="hd"><h2>Add a team member</h2></div>
+    <div class="bd grid g2">
+      <div class="field"><label for="n">Name</label><input id="n" name="name" required></div>
+      <div class="field"><label for="e">Email</label><input id="e" name="email" type="email" required></div>
+      <div class="field"><label for="p">Temporary password</label><input id="p" name="password" type="password" minlength="10" required><small>At least 10 characters. Share privately.</small></div>
+      <div class="field"><label for="r">Role</label><select id="r" name="role"><option value="rep">Sales rep</option><option value="admin">Admin</option></select><small>Admins manage team, limits and settings.</small></div>
+      <div><button class="btn primary">Add member</button></div>
+    </div>
+  </form>
+  <div class="card"><div class="hd"><h2>Audit log</h2><small>Last 50 events</small></div><div class="bd flush">
+    <table class="t"><thead><tr><th>When (UTC)</th><th>User</th><th>Action</th><th>Entity</th><th>Details</th></tr></thead><tbody>
+    {% for e in log %}<tr><td>{{ e.created_at|dt }}</td><td>{{ e.name or '—' }}</td><td>{{ e.action }}</td><td>{{ e.entity or '' }} {{ e.entity_id or '' }}</td><td title="{{ e.details }}">{{ (e.details or '')|truncate(60) }}</td></tr>
+    {% else %}<tr><td colspan="5" class="muted">No events.</td></tr>{% endfor %}</tbody></table></div></div>
+  {% endif %}
+</div>
+{% endblock %}
